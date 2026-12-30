@@ -14,7 +14,8 @@ Adopt, maintain, document and publish a design system, worked through AI chat. A
 - **Build by hand.** The Build screen has a layers list, properties for every style, states (hover, focus, pressed, your own), and props. Edits to layers the code already draws go straight into the files, with no AI step.
 - **Find gaps and problems.** Alchemy lists what the system lacks (no hover colour, no icon library) and what is wrong in it (values written straight into components, tokens that don't exist).
 - **Preview and inspect.** Run components from your repository, hover any part to see its styles and the tokens behind them, and edit them in place.
-- **Commit and push.** Changes go to a branch on your GitHub repository for review. Alchemy never forces a push.
+- **Push to GitHub.** Commit and push your changes to a branch on your repository for review, or create the repository from the app. Alchemy never forces a push, and your own GitHub sign-in is used.
+- **Publish for consumers.** Publish the system so other people and their AI agents can use it: your Storybook as a documentation site on GitHub Pages, your packages to npm (changed packages get a proposed version bump you can edit), and a component registry hosted on Vercel or Netlify. One window runs them all and retries whatever failed.
 
 ![Themes shown side by side](screenshots/themes.png)
 
