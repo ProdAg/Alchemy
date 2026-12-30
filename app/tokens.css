@@ -1,0 +1,30 @@
+/* alchemy-2 interface tokens, matched to the Claude Mac app. Sampled from docs/ui-reference/ unless marked estimated. */
+:root {
+  --bg: #ffffff;
+  --bg-sidebar: #fafafa;
+  --bg-selected: #e1e1e1;
+  --bg-hover: #efefef; /* estimated */
+  --bg-field: #f3f3f3;
+  --bg-button: #f2f2f2;
+  --bg-badge: #eeeeee;
+  --bg-info: #e5effb;
+  --bg-notice: #fef5e7; /* estimated from the amber banner */
+  --line: #e6e6e6;
+  --line-input: #dddddd;
+  --scrim: rgb(0 0 0 / 0.4);
+  --text: #0d0d0d;
+  --text-2: #5c5c5c;
+  --text-3: #737373; /* reference is #7f7f7f; darkened to pass 4.5:1 */
+  --link: #094ca7;
+  --danger: #a1260d; /* estimated */
+  --warn: #7a4d00; /* estimated */
+  --focus: #2f6fd6; /* estimated */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 18px;
+  --shadow-input: 0 2px 10px rgb(0 0 0 / 0.05);
+  --shadow-pop: 0 18px 50px rgb(0 0 0 / 0.22);
+}

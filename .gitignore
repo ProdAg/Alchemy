@@ -1,0 +1,17 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.chat/
+*.tmp
+.DS_Store
+.next-test-*
+.next-dev
+
+# Deleted systems: kept on this Mac only (token names trip the secret scan)
+deleted/
+
+# Desktop build output
+dist/
+stage/
+.next-desktop

@@ -1,0 +1,28 @@
+# Builds the Mac app and attaches it to a GitHub Release when a version tag is pushed (git tag v0.1.0 && git push --tags).
+# Signing and notarising need these repository secrets; without them the build still runs, unsigned:
+#   CSC_LINK (base64 of the Developer ID Application .p12), CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build and publish
+        env:
+          ALCHEMY_DIST: .next-desktop
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx next build --webpack && node scripts/stage-desktop.mjs && npx electron-builder --mac --publish always -c.directories.app=stage
