@@ -9,9 +9,11 @@ Adopt, maintain, document and publish a design system, worked through AI chat. A
 - **Import or build a system.** Import a design system from a public GitHub repository or a website, or start one from scratch. Alchemy works on a copy of the code on your Mac, so what you see is the real thing.
 - **Edit tokens visually.** Colours, spacing, type and motion are edited in place. Every change is written into the code, and each token shows what it links to and what links to it. Undo and redo reach back through everything you changed.
 - **See themes side by side.** One table shows each token across the default and every other theme.
-- **Ask the AI.** Chat uses your own Claude Code or Codex sign-in. It proposes changes as cards, and nothing is saved until you apply them.
+- **Chat with the AI.** Ask about your system, or ask for a change. Chat uses your own Claude Code or Codex sign-in and proposes changes as cards. Nothing is saved until you apply them.
+- **Build with the AI.** Describe a new component in plain words: what it is for and how its states relate. The AI drafts its layers and states, and you refine them on the Build screen. On Save it writes the real component files in your repository's own conventions, then Alchemy checks them (type check, tests, and a visual comparison with your design) and sends any failure back to the AI to fix before anything is written. You can also ask in chat to change the design you have open.
+- **Build by hand.** The Build screen has a layers list, properties for every style, states (hover, focus, pressed, your own), and props. Edits to layers the code already draws go straight into the files, with no AI step.
 - **Find gaps and problems.** Alchemy lists what the system lacks (no hover colour, no icon library) and what is wrong in it (values written straight into components, tokens that don't exist).
-- **Work on components.** Preview components, inspect their styles, edit them on a layers-and-properties screen, and change the code from there. Edits go to the files.
+- **Preview and inspect.** Run components from your repository, hover any part to see its styles and the tokens behind them, and edit them in place.
 - **Commit and push.** Changes go to a branch on your GitHub repository for review. Alchemy never forces a push.
 
 ![Themes shown side by side](screenshots/themes.png)
