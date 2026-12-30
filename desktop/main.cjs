@@ -45,11 +45,11 @@ function lock(w) {
 }
 
 async function open() {
-  win = new BrowserWindow({ width: 1500, height: 950, minWidth: 900, minHeight: 600, title: 'Alchemy Design System Manager', backgroundColor: '#ffffff', show: false,
+  win = new BrowserWindow({ width: 1500, height: 950, minWidth: 900, minHeight: 600, title: 'Alchemy', backgroundColor: '#ffffff', show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false } })
   win.once('ready-to-show', () => win.show())
   win.on('closed', () => { win = null })
-  await win.loadURL('data:text/html,<body style="font:14px -apple-system;color:%23666;display:grid;place-items:center;height:100vh;margin:0">Starting Alchemy…</body>')
+  await win.loadURL('data:text/html,'+encodeURIComponent('<style>body{display:grid;place-items:center;height:100vh;margin:0;background:#f7f7f5}i{width:28px;height:28px;border:3px solid #ddd;border-top-color:#555;border-radius:50%;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style><body><i role="status" aria-label="Loading"></i></body>'))
   const url = openUrl = await startServer()
   lock(win)
   await win.loadURL(url)
