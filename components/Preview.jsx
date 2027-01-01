@@ -4,7 +4,7 @@ import { saveA11y } from '../lib/a11y-store'
 import Select from './Select'
 import { createPortal } from 'react-dom'
 import { pinFor } from '../lib/pin.mjs'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, LoaderCircle, Play, Square, Ellipsis } from 'lucide-react'
 import { Swatch } from './Tokens'
 import NotesFor from './Guidelines'
@@ -19,6 +19,11 @@ async function call(body) {
 }
 
 /** The state of this system's Storybook, polled while the Components view is open. */
+/** The same sum the preview pages compute (see shell.mjs): what the app sent against what the page says it applied. */
+/** The saved colour values, as one string: when it changes the preview is behind until the app has asked the preview again. */
+export const tokenSig = (system) => (system?.tokens ?? []).map((t) => t.id + Object.values(t.themes ?? {}).map((v) => v?.value ?? '').join(',') + (t.value ?? '')).join('|')
+export const editsHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h }
+
 export function useRun(systemId, active, extra = {}) {
   const [run, setRun] = useState({ state: 'off', stories: [], loading: true })
   const poll = useCallback(() => call({ action: 'run-status', id: systemId, ...extra }).then(setRun, (e) => setRun((r) => ({ ...r, loading: false, ...(r.state === 'running' ? {} : { state: 'failed', error: e?.message || 'The preview didn’t answer.' }) }))).catch(() => {}), [systemId])
@@ -249,10 +254,11 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
   const [fit, setFit] = useState(null) // the story's own height, sent by the helper page
   const [frameH, setFrameH] = useState(null) // a height the user dragged the preview to (null: the default, at most half the pane)
   const loadedRef = useRef(false)
+  const [sized, setSized] = useState(false) // the first height has been applied: until then the spinner covers the frame, so the height never visibly jumps while the story settles
+  const sizeTimer = useRef(0)
   // The preview background: the colour the story page has of its own (when it has one, and until another is picked), grey, or white. A pick is remembered in this browser.
-  const [bgPick, setBgPick] = useState(null) // 'grey' | 'white' | 'story' | null (no pick yet)
-  const [storyBg, setStoryBg] = useState(null) // the story's own colour, sent by the helper page
-  useEffect(() => { try { const v = localStorage.getItem('alchemy-preview-bg'); if (v === 'white' || v === 'grey' || v === 'story') setBgPick(v) } catch {} }, [])
+  const [bgPick, setBgPick] = useState(null) // 'grey' | 'white' | 'black' | null (no pick yet: grey). Three choices only: the story's own colour is not a fourth, it is often the same as one of these.
+  useEffect(() => { try { const v = localStorage.getItem('alchemy-preview-bg'); if (v === 'white' || v === 'grey' || v === 'black') setBgPick(v) } catch {} }, [])
   const pickBg = (v) => { setBgPick(v); try { localStorage.setItem('alchemy-preview-bg', v) } catch {} }
   const [loaded, setLoaded] = useState(false) // the story has drawn: until then a spinner covers the frame, never a blank
   const inspectingRef = useRef(true)
@@ -267,8 +273,8 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
   useEffect(() => { setStory(null); setValues({}); setPanel(false); setMissing(0); setTab(component.draft ? 'build' : 'controls') }, [component.id])
   const draftish = isNew || !!build?.drafted // a component made here, or one this app writes from its design: the preview shows the design drawn with the real components, not the story
   const drawn = !!build?.available && draftish // the preview area shows the draft only for a component not made yet; a saved one is always the real story (Change 33)
-  const bg = bgPick === 'story' && !(storyBg && !drawn) ? 'grey' : bgPick ?? (storyBg && !drawn ? 'story' : 'grey')
-  const bgColor = bg === 'story' ? storyBg : 'transparent' // what the story page is painted with: nothing lets the preview's own grey or white show
+  const bg = bgPick ?? 'grey'
+  const bgColor = 'transparent' // what the story page is painted with: nothing lets the preview's own grey, white or black show
   const bgRef = useRef(bgColor); bgRef.current = bgColor
   // A token edit was saved: show that it is on its way until the story's styles change (or 8 s, when the token is not used on this page).
   const [applying, setApplying] = useState(false)
@@ -473,7 +479,10 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
   useEffect(() => { loadedRef.current = loaded }, [loaded])
   const sizeSeen = useRef(null) // the story's height; it is applied once the story has drawn, so the preview never changes size while loading
   useEffect(() => { sizeSeen.current = null }, [src])
-  useEffect(() => { if (loaded && sizeSeen.current) setFit(sizeSeen.current) }, [loaded])
+  // A story reports its height several times while it settles (fonts, images, its own layout). The height is applied once the reports stop, in one step.
+  const fitSoon = () => { clearTimeout(sizeTimer.current); sizeTimer.current = setTimeout(() => { if (sizeSeen.current) setFit(sizeSeen.current); setSized(true) }, 700) }
+  useEffect(() => { setSized(false); return () => clearTimeout(sizeTimer.current) }, [src])
+  useEffect(() => { if (!loaded) return; if (sizeSeen.current) fitSoon(); const t = setTimeout(() => setSized(true), 3000); return () => clearTimeout(t) }, [loaded]) // 3 s: a story that never reports a height is shown as it is
   useEffect(() => { const t = setTimeout(() => setLoaded(true), 25000); return () => clearTimeout(t) }, [src]) // never a spinner that stays
   useEffect(() => {
     const onMessage = (e) => {
@@ -486,8 +495,9 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
         else if (d.alchemy === 'pinned' && Number.isFinite(d.n)) setPinCount({ n: d.n, level: Number.isFinite(d.level) ? d.level : 0 })
         else if (d.alchemy === 'hover' && d.refresh) setHover((h) => h ? { ...h, info: d.info } : h) // a refresh after a state change never brings a hidden card back
         else if (d.alchemy === 'hover' && d.info && Array.isArray(d.info.rows) && Number.isFinite(d.x) && Number.isFinite(d.y)) { clearTimeout(hideTimer.current); setHover({ x: d.x, y: d.y, info: d.info }) }
-        else if (d.alchemy === 'size' && Number.isFinite(d.h)) { sizeSeen.current = Math.max(48, Math.min(Math.round(d.h), 4000)); if (loadedRef.current) setFit(sizeSeen.current) }
+        else if (d.alchemy === 'size' && Number.isFinite(d.h)) { sizeSeen.current = Math.max(48, Math.min(Math.round(d.h), 4000)); if (loadedRef.current) fitSoon() }
         else if (d.alchemy === 'styles') setApplying(false)
+        else if (d.alchemy === 'editsApplied' && Number.isFinite(d.h)) setApplied(d.h)
         else if (d.alchemy === 'liveSeen' && d.dataId && Array.isArray(d.done)) liveSeen.current?.(String(d.dataId), d.done.map(String))
         else if (d.alchemy === 'located') { liveWrite.current?.(d); window.__alchemyVars = { ...(window.__alchemyVars ?? {}), ...(d.vars ?? {}) }; window.dispatchEvent(new CustomEvent('alchemy-located', { detail: { id: d.dataId, declared: d.declared ?? {}, computed: d.computed ?? {} } })) }
         else if (d.alchemy === 'varsAre' && d.vars && typeof d.vars === 'object') { window.__alchemyVars = { ...(window.__alchemyVars ?? {}), ...d.vars }; window.dispatchEvent(new CustomEvent('alchemy-vars')) }
@@ -495,7 +505,6 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
         else if (d.alchemy === 'layerTree' && d.tree && typeof d.tree === 'object' && !isNewRef.current) { treeLast.current = d.tree; window.dispatchEvent(new CustomEvent('alchemy-layer-tree', { detail: d.tree })) }
         else if (d.alchemy === 'layerClick' || d.alchemy === 'layerHover') window.dispatchEvent(new CustomEvent('alchemy-layer', { detail: { kind: d.alchemy === 'layerClick' ? 'click' : 'hover', id: typeof d.id === 'string' ? d.id.slice(0, 80) : null } }))
         else if (d.alchemy === 'theme') { themeRef.current = typeof d.theme === 'string' && d.theme.length < 40 ? d.theme : ''; window.__alchemyTheme = themeRef.current; window.dispatchEvent(new CustomEvent('alchemy-vars')) }
-        else if (d.alchemy === 'bg') setStoryBg(typeof d.color === 'string' && d.color && d.color.length < 60 && /^(#[0-9a-f]{3,8}|(rgb|hsl|oklch|lab|lch|color)a?\([\w\s,.%/-]+\))$/i.test(d.color) ? d.color : null)
         else if (d.alchemy === 'leave') hideSoon()
         else if (d.alchemy === 'forced' && Array.isArray(d.list)) setForced(d.list.filter((x) => x && typeof x.id === 'number' && ['hover', 'focus', 'active'].includes(x.state)).slice(0, 40).map((x) => ({ id: x.id, state: x.state, tag: String(x.tag ?? '').slice(0, 20), label: String(x.label ?? '').slice(0, 40), main: !!x.main, key: String(x.key ?? '').slice(0, 300) })))
         return
@@ -514,9 +523,20 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
   }, [base])
   useEffect(() => { apply() })
   const toggleInspect = (on) => { setInspecting(on); inspectingRef.current = on; if (!on) { overCard.current = false; setHover(null) }; frame.current?.contentWindow?.postMessage({ alchemy: 'inspect', on }, base) }
-  useEffect(() => { setStoryBg(null); treeLast.current = null }, [src])
+  useEffect(() => { treeLast.current = null }, [src])
   const editsRef = useRef(''); editsRef.current = run.overrides ?? ''
   useEffect(() => { if (ready.current && run.port) frame.current?.contentWindow?.postMessage({ alchemy: 'overrides', css: editsRef.current }, base) }, [run.overrides, src])
+  // The page reports which edits it has drawn. Until that matches what was saved, it is behind: it is covered and the inspector card is hidden, so old values are never shown beside new ones. A page that never answers is shown after 10 s.
+  const [applied, setApplied] = useState(null), [gaveUp, setGaveUp] = useState(false)
+  const expected = editsHash(run.overrides ?? '')
+  useEffect(() => { setApplied(null) }, [src])
+  useEffect(() => { setGaveUp(false); const t = setTimeout(() => setGaveUp(true), 10000); return () => clearTimeout(t) }, [expected, src])
+  // A saved change (an edit, undo or redo) leaves the status the app last read out of date: the preview is asked again at once and stays covered until it has answered.
+  const sig = useMemo(() => tokenSig(system), [system?.tokens]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [settled, setSettled] = useState(true), sigSeen = useRef(sig)
+  useEffect(() => { if (sigSeen.current === sig) return; sigSeen.current = sig; setSettled(false); Promise.resolve(onPoll?.()).catch(() => {}).finally(() => setSettled(true)) }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lagging = run.state === 'running' && !!src && (!settled || (applied !== expected && !gaveUp))
+  useEffect(() => { if (lagging) { setHover(null); window.__alchemyVars = {} } }, [lagging])
   useEffect(() => { if (ready.current && run.port) frame.current?.contentWindow?.postMessage({ alchemy: 'bg', color: bgColor }, base) }, [bgColor, src])
   const shell = (m) => { if (run.port) frame.current?.contentWindow?.postMessage(m, base) }
   // The part whose drawer is open stays outlined in the preview.
@@ -601,11 +621,11 @@ export function Preview({ onApplied, onPoll, system, component, run, onSetup, on
   )
 const swatches = (
     <div className="bg-swatches" role="radiogroup" aria-label="Preview background">
-      {[...(storyBg && !drawn ? [['story', 'Story background']] : []), ['grey', 'Grey background'], ['white', 'White background']].map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={bg === v} aria-label={label} title={label} className={`swatch ${v}`} style={v === 'story' ? { background: storyBg } : undefined} onClick={() => pickBg(v)} />)}
+      {[['grey', 'Grey background'], ['white', 'White background'], ['black', 'Black background']].map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={bg === v} aria-label={label} title={label} className={`swatch ${v}`} onClick={() => pickBg(v)} />)}
     </div>
   )
   return (
-    <section className="preview" data-saving={build?.busy ? '' : undefined} data-bg={bg} style={bg === 'story' ? { '--preview-bg': storyBg } : undefined} aria-label={`Preview of ${component.name}`}>
+    <section className="preview" data-saving={build?.busy ? '' : undefined} data-bg={bg} aria-label={`Preview of ${component.name}`}>
       <div className="preview-top">
       {drawn && <div className="canvas build-canvas">{build.top}{swatches}</div>}
       {checking && <div className="offscreen-draft" aria-hidden="true">{build.top}</div>}
@@ -625,9 +645,9 @@ const swatches = (
           <span className="row-actions"><button type="button" className="button" onClick={async () => { await onStop(); onSetup() }}>Restart preview</button><button type="button" className="button" onClick={onStop}><Square size={13} /> Stop Storybook</button></span></div>
           : <div className="canvas">
             {swatches}
-            <iframe ref={frame} key={src} title={`${component.name} preview`} className={`preview-frame${panel ? ' tall' : frameH ? '' : ' fitted'}`} style={frameH || fit ? { height: frameH || fit } : undefined} src={src} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" />
-            {updating && loaded && <div className="preview-loading preview-updating" role="status" style={frameH || fit ? { height: frameH || fit } : undefined}><LoaderCircle size={20} className="spin" /> <span>Updating preview</span></div>}
-            {!loaded && <div className="preview-loading" role="status" style={frameH || fit ? { height: frameH || fit } : undefined}><LoaderCircle size={20} className="spin" /> <span>Loading preview</span></div>}
+            <iframe ref={frame} key={src} title={`${component.name} preview`} className={`preview-frame${panel ? ' tall' : frameH ? '' : ' fitted'}`} style={{ ...(frameH || fit ? { height: frameH || fit } : null), ...(sized ? null : { visibility: 'hidden' }) }} src={src} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" />
+            {(updating || lagging) && loaded && <div className="preview-loading preview-updating" role="status" style={frameH || fit ? { height: frameH || fit } : undefined}><LoaderCircle size={20} className="spin" /> <span>Updating preview</span></div>}
+            {(!loaded || !sized) && <div className="preview-loading" role="status" style={frameH || fit ? { height: frameH || fit } : undefined}><LoaderCircle size={20} className="spin" /> <span>Loading preview</span></div>}
             {actionsSlot !== undefined ? (actionsSlot && !drawn ? createPortal(<span className="bar-actions">
               {inspect && <label className="import-switch inspect-switch" title="Hover the preview to see the styles and tokens under the pointer. Turn off to use the component’s own hover states."><input type="checkbox" role="switch" checked={inspecting} onChange={(e) => toggleInspect(e.target.checked)} /><span className="track" aria-hidden="true" /><span>Inspect</span></label>}
             </span>, actionsSlot) : null) : <div className="canvas-bar">
@@ -642,7 +662,7 @@ const swatches = (
               onDoubleClick={() => setFrameH(null)} title="Drag to resize. Double-click to reset." />
             {pin?.selectors && loaded && pinCount?.n === 0 && <p className="hint" role="status">That part isn’t in the story shown. Pick another story to see it.</p>}
             {pin?.selectors && loaded && pinCount?.n > 0 && pinCount.level > 0 && <p className="hint" role="status">This story doesn’t draw the whole rule, so the outline shows the closest part it does.</p>}
-            {inspecting && hover && frame.current && <InspectCard theme={themeRef} component={component} hover={hover} frame={frame.current} byId={byId} dir={system.repo.dir}
+            {inspecting && hover && !lagging && frame.current && <InspectCard theme={themeRef} component={component} hover={hover} frame={frame.current} byId={byId} dir={system.repo.dir}
               onRect={(r) => shell({ alchemy: 'card', rect: r })} forced={forced} onForce={(locator, state, on) => shell({ alchemy: 'force', locator, state, on })}
               onEnter={() => { overCard.current = true; clearTimeout(hideTimer.current) }} onLeave={() => { overCard.current = false; hideSoon() }}
               onPick={(p) => { overCard.current = false; setHeld({ locator: hover.info.locator, part: hover.info.part }); setHover(null); onPick(p) }} />}

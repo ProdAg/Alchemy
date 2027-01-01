@@ -1,4 +1,5 @@
 'use client'
+import Logo from './Logo'
 import GitHubUpdate from './GitHubUpdate'
 import PanelToggle from './PanelToggle'
 import { useEffect, useRef, useState } from 'react'
@@ -24,7 +25,7 @@ export default function Header({ focused, systems, system, onSystem, onBurger, c
   const go = (k) => (builder ? window.dispatchEvent(new Event(`alchemy-builder-${k}`)) : onHistory(k))
   return (
     <header className="app-header">
-      {focused ? <span className="logo">Alchemy</span> : <button type="button" className="icon-btn burger" onClick={onBurger} aria-label="Open menu"><Menu size={16} /></button>}
+      {focused ? <Logo /> : <button type="button" className="icon-btn burger" onClick={onBurger} aria-label="Open menu"><Menu size={16} /></button>}
       {!focused && system && <PanelToggle where="header" side="left" open={chatOpen} onClick={() => onToggle('left')} />}
       {focused && <span className="switcher-name header-title">{title ?? 'Import a system'}</span>}
       {!focused && <>

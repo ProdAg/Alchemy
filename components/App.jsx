@@ -83,6 +83,13 @@ export default function App({ systems: loaded }) {
   useEffect(() => { if (ready && !busy) save(window.localStorage, { chats, model }) }, [ready, busy, chats, model])
 
   const system = systems.find((s) => s.id === view.systemId)
+  // A preview the user already approved starts in the background when its system opens, so it is ready before the Components view or the preview pane is.
+  const warmed = useRef(new Set())
+  useEffect(() => {
+    if (!system?.repo || warmed.current.has(system.id)) return
+    warmed.current.add(system.id)
+    fetch('/api/repo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'run-auto', id: system.id }) }).catch(() => {})
+  }, [system?.id, system?.repo])
   const warmFrame = usePreloadPreview(system, previewing) // gets the Preview's Local tab ready in the background
 
   // A working copy can change outside the app: look at its files every few seconds while this page is showing.

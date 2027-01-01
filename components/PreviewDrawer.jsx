@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { X, RotateCw, LoaderCircle, Square } from 'lucide-react'
-import { RiskModal, useRun } from './Preview'
+import { RiskModal, useRun, editsHash, tokenSig } from './Preview'
 import { useResize } from './useResize'
 import { nextLayer } from './Drawer'
 
@@ -28,9 +28,27 @@ function Real({ system, side, round }) {
   }, [system.id, again])
   const starting = run.state === 'installing' || run.state === 'starting'
   const src = run.state === 'running' && run.coffee && page.state === 'ready' ? `http://127.0.0.1:${run.port}${run.coffee}` : null
+  // Edited token values reach the page as a stylesheet, as in the Components preview: the built packages only change when they are built again.
+  const frame = useRef(null)
+  const sendEdits = () => { if (run.port) frame.current?.contentWindow?.postMessage({ alchemy: 'overrides', css: run.overrides ?? '' }, `http://127.0.0.1:${run.port}`) }
+  useEffect(sendEdits, [run.overrides, run.port, round]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The page says which edits it has drawn. Until that matches what was saved it is covered, never shown with old values. A page that never answers is shown after 10 s.
+  const [applied, setApplied] = useState(null), [gaveUp, setGaveUp] = useState(false)
+  const expected = editsHash(run.overrides ?? '')
+  useEffect(() => {
+    const on = (e) => { if (e.source === frame.current?.contentWindow && e.origin === `http://127.0.0.1:${run.port}` && e.data?.alchemy === 'editsApplied' && Number.isFinite(e.data.h)) setApplied(e.data.h) }
+    window.addEventListener('message', on); return () => window.removeEventListener('message', on)
+  }, [run.port])
+  useEffect(() => { setApplied(null) }, [src, round])
+  useEffect(() => { setGaveUp(false); const t = setTimeout(() => setGaveUp(true), 10000); return () => clearTimeout(t) }, [expected, src, round])
+  const sig = useMemo(() => tokenSig(system), [system?.tokens]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [settled, setSettled] = useState(true), sigSeen = useRef(sig)
+  useEffect(() => { if (sigSeen.current === sig) return; sigSeen.current = sig; setSettled(false); Promise.resolve(poll()).catch(() => {}).finally(() => setSettled(true)) }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lagging = !!src && (!settled || (applied !== expected && !gaveUp))
   return (
     <div className="pd-body">
-      {src && <iframe key={`${src}-${round}`} className="pd-frame" title={`${system.name}, ${side}, components`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={src} />}
+      {src && lagging && <div className="pd-cover" role="status"><LoaderCircle size={20} className="spin" /> <span>Updating preview</span></div>}
+      {src && <iframe ref={frame} onLoad={() => { setApplied(null); sendEdits() }} key={`${src}-${round}`} className="pd-frame" title={`${system.name}, ${side}, components`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={src} />}
       {!src && !(setup && side === 'published') && (
         <div className="pd-state">
           {page.state === 'failed' && <><p>{page.error || 'The page couldn’t be written.'}</p><button type="button" className="button" onClick={() => setAgain((n) => n + 1)}>Try again</button></>}

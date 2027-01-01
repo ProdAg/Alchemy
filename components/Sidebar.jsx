@@ -1,4 +1,5 @@
 'use client'
+import Logo from './Logo'
 import { useState } from 'react'
 import { useA11y } from '../lib/a11y-store'
 import { useMissing } from '../lib/missing'
@@ -17,7 +18,7 @@ export default function Sidebar({ chats, chatId, onChat, onDelete, tokensShown, 
     <>
     {open && <div className="scrim" onClick={onClose} />}
     <nav className={`sidebar${open ? ' open' : ''}`} aria-label="Main">
-      <div className="logo-bar"><span className="logo">Alchemy</span></div>
+      <div className="logo-bar"><Logo /></div>
       <div className="side-scroll">
         {/* Form, Motion, Imagery, Components and Documentation join this list once their data is imported. */}
         <button className="row" aria-current={tokensShown} onClick={onTokens}><Shapes size={16} /><span className="label">Tokens</span></button>

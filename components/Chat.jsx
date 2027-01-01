@@ -1,7 +1,7 @@
 'use client'
 import Select from './Select'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, Square, FileText, Search, Plus } from 'lucide-react'
+import { ArrowUp, Square, FileText, Search, Plus, LoaderCircle } from 'lucide-react'
 import Markdown from './Markdown'
 import { ChangeCard, PushOffer } from './ChangeCard'
 import { CodeCard } from './CodeCard'
@@ -120,7 +120,7 @@ export default function Chat({ page, open, onToggle, width, height, chat, system
                 return <Markdown key={j} text={p.text} tokenIds={tokenIds} onToken={onToken} components={about?.components} onComponent={onComponent && about ? (id) => onComponent(about.id, id) : undefined} block={(language, source) => {
                   if (language !== 'alchemy-edit' && language !== 'alchemy-push' && language !== 'alchemy-code' && language !== 'alchemy-component' && language !== 'alchemy-resolved') return null
                   if (language === 'alchemy-resolved') return writing ? null : <div className="step">Removed from the list.</div>
-                  if (writing) { live.current.add(`${chat.id}:${i}`); return <p className="working">Preparing…</p> }
+                  if (writing) { live.current.add(`${chat.id}:${i}`); return <p className="working"><LoaderCircle size={15} className="spin" /> Preparing the changes…</p> }
                   if (language === 'alchemy-component') return <ComponentCard source={source} system={about} fresh={live.current.has(`${chat.id}:${i}`)} />
                   if (language === 'alchemy-push') return <PushOffer system={about} onOpen={onPush} />
                   if (language === 'alchemy-code') return <CodeCard source={source} system={about} done={m.cards?.[source]} onDone={(result) => onCard(chat.id, i, source, result)} onApplied={onCodeApplied} onInspect={onInspect} />
@@ -132,7 +132,7 @@ export default function Chat({ page, open, onToggle, width, height, chat, system
             })}
             {m.error && <div className="notice" role="alert">{m.error}</div>}
             {m.stopped && <div className="step">Stopped.</div>}
-            {busy && i === messages.length - 1 && <div className="working">Working…</div>}
+            {busy && i === messages.length - 1 && <div className="working"><LoaderCircle size={15} className="spin" /> Working…</div>}
           </div>
         ))}
       </div>

@@ -3,7 +3,7 @@ import A11yProblems from './A11yProblems'
 import { useMissing } from '../lib/missing'
 import Select from './Select'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
-import { ArrowLeft, ArrowRight, MessageSquarePlus, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, MessageSquarePlus, Pencil, Plus, Search } from 'lucide-react'
 import PanelToggle from './PanelToggle'
 import Drawer from './Drawer'
 import NotesFor from './Guidelines'
@@ -29,8 +29,8 @@ import { blank } from '../lib/component-spec.mjs'
 import NewComponentModal from './NewComponentModal'
 import { useResize } from './useResize'
 import { ThemesView, MotionView, FilesView, ChangesView, DocsView } from './Views'
-import { ConfirmDelete, MoveToGroup, NewToken } from './TokenModals'
-import { FILTERS, firstTheme, downstreamOf, groupInfo, groupWords, mentionedIn, inGroup, inTheme, isBroken, matches, referenceTo, waitingFor } from '../lib/view.mjs'
+import { AddMenu, ConfirmDelete, MoveToGroup, NewSection, NewToken } from './TokenModals'
+import { FILTERS, firstTheme, downstreamOf, groupInfo, groupsBySection, groupWords, mentionedIn, inGroup, inTheme, isBroken, matches, referenceTo, waitingFor } from '../lib/view.mjs'
 
 /** The list with rows that leave: a row that is no longer in `items` stays a moment, folding away, then goes. */
 function useLeaving(items, scope) {
@@ -101,6 +101,18 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
     () => (system?.tokens ?? []).filter((t) => FILTERS[filter][1](t) && matches(t, deferred)).map((t) => inTheme(t, theme, byId)),
     [system, filter, deferred, theme, byId],
   )
+  // Reordering (Adam, 2026-12-31): while it is on, every token is shown (search and filters would hide the places things can go).
+  const [reordering, setReordering] = useState(false)
+  const everything = useMemo(() => (system?.tokens ?? []).map((t) => inTheme(t, theme, byId)), [system, theme, byId])
+  useEffect(() => { setReordering(false) }, [system?.id, tab])
+  const reorder = useMemo(() => (reordering && system && !system.error ? {
+    // These change only how tokens are listed. They leave a drawer open as it is (`stay`).
+    moveGroup: (path, ids, section, before, paths, heads) => onEdit({ tokenId: path, field: 'groupmove', text: JSON.stringify({ ids, section, before, ...(paths ? { paths } : {}), ...(heads ? { heads } : {}) }), stay: true }),
+    // A token placed before or after another in its own group: a group move of that one token, which only changes the order it is listed in.
+    orderToken: (id, group, section, at) => onEdit({ tokenId: group ?? '', field: 'groupmove', text: JSON.stringify({ ids: [id], section, within: true, ...at }), stay: true }),
+    moveToken: (id, group, section) => onEdit({ tokenId: id, field: 'regroup', text: group, section, stay: true }),
+    orderSections: (list) => onEdit({ tokenId: '', field: 'sectionorder', text: JSON.stringify(list), stay: true }),
+  } : null), [reordering, system, onEdit])
   const select = useMemo(() => (id) => onView({ selected: id, group: null, section: null }), [onView])
   const isComponents = tab === 'components'
   // On the Components and Themes pages, what is picked opens a drawer there, so the page stays in view and nothing navigates away.
@@ -153,7 +165,9 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
   const [linking, setLinking] = useState(null) // { id, anchor }
   const [deleting, setDeleting] = useState(null) // { kind, id, count, users }
   const [adding, setAdding] = useState(null) // { prefix }
+  const [addingSection, setAddingSection] = useState(false)
   const [grouping, setGrouping] = useState(null) // a token being moved to a group
+  const groupSections = useMemo(() => groupsBySection(system?.tokens ?? [], system?.sectionOrder), [system])
   const groupNames = useMemo(() => [...new Set((system?.tokens ?? []).map((t) => t.group).filter((g) => g && !g.startsWith('sets.')))].sort(), [system])
   const askDelete = (token) => setDeleting({ kind: 'token', id: token.id, ids: [token.id], ...downstreamOf([token.id], byId) })
   const askDeleteGroup = (path, info) => setDeleting({ kind: 'group', id: path, ids: info.members.map((t) => t.id), ...downstreamOf(info.members.map((t) => t.id), byId) })
@@ -167,7 +181,7 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
   const isType = tab === 'type'
   const isList = isTokens || isType
   const group = tab !== 'icons' && !usesPick && !token && view.group && system?.tokens.some((t) => inGroup(t, view.group)) ? view.group : null
-  const section = tab !== 'icons' && !usesPick && !token && !group && view.section && system?.tokens.some((t) => t.heading === view.section) ? view.section : null
+  const section = tab !== 'icons' && !usesPick && !token && !group && view.section && (system?.tokens.some((t) => t.heading === view.section) || system?.emptySections?.some((s) => s.name === view.section)) ? view.section : null
   const run = useRun(system?.id, !!system?.repo && isComponents)
   const [setup, setSetup] = useState(false)
   const [delComp, setDelComp] = useState(null) // the component being deleted
@@ -209,7 +223,7 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
   useEffect(() => setMenu(null), [system?.id, tab])
   const menuToken = menu?.id ? byId.get(menu.id) : null
   const menuGroup = menu?.group && system?.tokens.some((t) => inGroup(t, menu.group)) ? menu.group : null
-  const sectionNames = useMemo(() => [...new Set((system?.tokens ?? []).map((t) => t.heading))], [system])
+  const sectionNames = useMemo(() => [...new Set([...(system?.tokens ?? []).map((t) => t.heading), ...(system?.emptySections ?? []).map((s) => s.name)])], [system])
   const openMenu = (e) => {
     // A group's header: its name button says which group.
     const head = e.target.closest?.('summary')
@@ -264,7 +278,7 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
                 {(build) => <ComponentDetail component={c} byId={byId} onToken={onToken} preview={system.repo ? (details) => <Preview onApplied={onCodeApplied} onPoll={run.poll} system={system} component={c} onAsk={onAsk} asking={asking} onGuideline={openRef} actionsSlot={tab === 'components' ? slot : null} byId={byId} onPick={setPick} picked={pick} run={run.run} onSetup={() => setSetup(true)} onStop={run.stop} details={details} build={build} /> : null} />}
               </ComponentBuilder>} />
             : t === 'type' ? <TypeList labels={filter === 'low'} tokens={shown.filter((t) => t.type === 'typography')} selected={selected} onSelect={select} />
-            : t === 'tokens' ? <>{!(filter === 'broken' && brokenCount === 0) && <Tokens labels={filter === 'low'} tokens={shown} all={system.tokens} selected={selected} selectedGroup={view.group} selectedSection={view.section} onSelect={select} onLink={openLink} onGroup={openGroup} onSection={openSection} />}</>
+            : t === 'tokens' ? <>{!(filter === 'broken' && brokenCount === 0) && <Tokens labels={filter === 'low'} tokens={reorder ? everything : shown} all={system.tokens} order={system.sectionOrder} empty={reorder || (!query && filter === 'all') ? system.emptySections : undefined} reorder={reorder} selected={selected} selectedGroup={view.group} selectedSection={view.section} onSelect={select} onLink={openLink} onGroup={openGroup} onSection={openSection} />}</>
               : t === 'problems' ? <><A11yProblems system={system} onOpen={(id) => onView({ tab: 'components', component: id, selected: null })} /><Fixes system={system} byId={byId} onEdit={onEdit} onToken={onToken} /><Notes scope={system.id} items={system.problems.filter((n) => !n.fixed)} empty="No problems recorded for this import." what="problem" onAsk={onAsk} asking={asking} onToken={onToken} onSection={openSection} hasSection={(n) => sectionNames.includes(n)} byId={byId} /></>
                 : t === 'log' ? <Log system={system} byId={byId} onToken={onToken} onHistory={onHistory} />
                 : t === 'gaps' ? <GapsView system={system} onAsk={onAsk} asking={asking} onToken={onToken} onSection={openSection} hasSection={(n) => sectionNames.includes(n)} byId={byId} />
@@ -300,16 +314,18 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
               {system.themes.map((t) => <option key={t} value={t}>{t}</option>)}
             </Select>
           )}
-          <button type="button" className="button panel-add" onClick={() => askAdd(null)} disabled={!system || !!system.error}><Plus size={14} />New token</button>
+          <AddMenu disabled={!system || !!system.error} onToken={() => askAdd(null)} onSection={() => setAddingSection(true)} />
+          {tab === 'tokens' && <button type="button" className={`button icon-button${reordering ? ' on' : ''}`} aria-pressed={reordering} aria-label="Reorder" title={reordering ? 'Done reordering' : 'Reorder sections, groups and tokens'} disabled={!system || !!system.error || !system.tokens.length} onClick={() => setReordering((r) => !r)}>{reordering ? <Check size={14} /> : <Pencil size={14} />}</button>}
           {expand}
         </div>
       )}
       {failed && failed.systemId === system?.id && !(drawer && failed.tokenId === (token?.id ?? group ?? section)) && (
         <p className="notice save-failed" role="alert">
-          <span><button type="button" className="token-link" onClick={() => (failed.field === 'group' ? openGroup(failed.tokenId) : failed.field === 'section' ? openSection(failed.tokenId) : onToken(failed.tokenId))}>{failed.tokenId}</button> was not saved. {failed.message}</span>
+          <span>{failed.field === 'sectionorder' ? 'The order of the sections was not saved.' : <><button type="button" className="token-link" onClick={() => (failed.field === 'group' || failed.field === 'groupmove' ? openGroup(failed.tokenId) : failed.field === 'section' ? openSection(failed.tokenId) : onToken(failed.tokenId))}>{failed.tokenId}</button> was not saved.</>} {failed.message}</span>
           <button type="button" className="button" onClick={onDismiss}>Dismiss</button>
         </p>
       )}
+      {reorder && <p className="reorder-hint" role="status">Drag to reorder, or use the arrows and ⋯ buttons. Search and filters are off.</p>}
       {isTokens && filter === 'broken' && system && !system.error && <BrokenBar count={brokenCount} shown={shown.length} onClear={() => onView({ filter: 'all', query: '' })} />}
       <div className="panel-main" style={drawerW ? { '--drawer': `${drawerW}px` } : undefined}>
       <div ref={body} onContextMenu={openMenu} onScroll={(e) => scrolls.current.set(where, e.currentTarget.scrollTop)} className={`panel-body${isTokens ? ' tokens-view' : ''}${drawer && edge ? ' has-drawer' : ''}`} id="panel-body" role="region" aria-label={title}>
@@ -332,9 +348,10 @@ export default function Panel({ system, byId, view, onView, onToken, open, onTog
       </div>
       {deleting && <ConfirmDelete kind={deleting.kind} name={deleting.id} ids={deleting.ids} direct={deleting.direct} indirect={deleting.indirect} onClose={() => setDeleting(null)}
         onConfirm={() => onEdit({ tokenId: deleting.id, field: deleting.kind === 'group' ? 'deletegroup' : 'delete', text: '', quiet: true })} />}
-      {adding && <NewToken prefix={adding.prefix} css={system.css} groups={groupNames} words={groupWords(system.tokens)} onClose={() => setAdding(null)}
-        onCreate={({ name, type, value, group }) => onEdit({ tokenId: name, field: 'add', type, text: value, hand: true, group, quiet: true })} />}
-      {grouping && <MoveToGroup token={grouping} groups={groupNames} css={system.css} onClose={() => setGrouping(null)} onMove={(to) => onEdit({ tokenId: grouping.id, field: 'regroup', text: to, quiet: true })} />}
+      {adding && <NewToken prefix={adding.prefix} css={system.css} groups={groupNames} sections={groupSections} words={groupWords(system.tokens)} onClose={() => setAdding(null)}
+        onCreate={({ name, type, value, group, section }) => onEdit({ tokenId: name, field: 'add', type, text: value, hand: true, group, section, quiet: true })} />}
+      {addingSection && <NewSection onClose={() => setAddingSection(false)} onCreate={async (name) => { const message = await onEdit({ tokenId: name, field: 'sectionadd', text: '', quiet: true }); if (!message) onView({ tab: 'tokens', selected: null, group: null, section: name }); return message }} />}
+      {grouping && <MoveToGroup token={grouping} groups={groupNames} sections={groupSections} css={system.css} onClose={() => setGrouping(null)} onMove={(to) => onEdit({ tokenId: grouping.id, field: 'regroup', text: to, quiet: true })} />}
       {menuGroup && <TokenMenu group={menuGroup} locked={menuGroup.startsWith('sets.')} at={menu.at} onClose={() => setMenu(null)} onOpen={openGroup}
         onAdd={askAdd} onDeleteGroup={(path) => askDeleteGroup(path, groupInfo(path, system.tokens, system.css))} />}
       {menuToken && <TokenMenu token={menuToken} onGroup={setGrouping} onDelete={askDelete} sections={sectionNames} at={menu.at} onClose={() => setMenu(null)} onOpen={onToken}

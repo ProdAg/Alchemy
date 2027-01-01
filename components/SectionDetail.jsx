@@ -11,6 +11,7 @@ export default function SectionDetail({ name, system, failed, onEdit, onSelect, 
   const n = info.members.length
   const pushable = n - info.broken.length
   const file = `${slug(name)}.css`
+  const removable = n === 0 && system.emptySections?.some((s) => s.name === name)
   const sizeSet = info.screenSizes ? info.members[0].id.split('.')[1] : null
   return (
     <section className="detail" aria-label={`Details of the section ${name}`}>
@@ -22,11 +23,12 @@ export default function SectionDetail({ name, system, failed, onEdit, onSelect, 
         <EditField key={name} label="Section name" value={name} error={mine?.message} failedText={mine?.text} onSave={(text) => onEdit({ tokenId: name, field: 'section', text, theme: '' })} />
       </div>
       <p className="hint">Renaming changes this heading only. The same tokens stay in it, and no token’s name, value or link changes.</p>
+      {removable && <div><button type="button" className="button" onClick={async () => { const m = await onEdit({ tokenId: name, field: 'sectiondelete', text: '' }); if (!m) onClose() }}>Delete section</button></div>}
       <div className="badges"><span className="badge">section</span><span className="badge">{n} token{n === 1 ? '' : 's'}</span>{info.types.map(([t, c]) => <span className="badge" key={t}>{c} {t}</span>)}</div>
       <dl>
         <Item term="What goes here">
           {sectionMeaning(info.from)}
-          <span className="hint">This is the tool’s grouping, not something your source states.{info.from !== name && ` It was first called “${info.from}”.`} Editing a token never moves it to another section.</span>
+          <span className="hint">{removable ? 'A section made here. Delete it while it is empty.' : 'This is the tool’s grouping, not something your source states.'}{info.from !== name && !removable && ` It was first called “${info.from}”.`} Editing a token never moves it to another section.</span>
         </Item>
         <Item term="In the export">
           <ul>

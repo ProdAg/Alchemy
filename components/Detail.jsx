@@ -49,9 +49,10 @@ export default function Detail({ generated = [], onOpenFile, components = [], on
   const prefix = css ? '--' : token.id.slice(0, token.id.lastIndexOf('.') + 1)
   const name = css ? token.id : token.id.slice(prefix.length)
   const valueText = theme ? token.themes[theme]?.input ?? token.input : token.input
-  const help = !css && token.type === 'typography' ? 'Weight size/line-height family. Letter spacing goes after a bar. Any part can be a reference.' : token.formula ? 'A formula. Change the multiplier or the token it uses, or type a size to replace it.'
+  const help = !css && token.type === 'typography' ? 'Weight size/line-height family. Letter spacing goes after a bar. Any part can be a reference.' : token.formula ? 'A calculation. Edit it, or type a size to replace it.'
     : !css && token.type === 'shadow' && token.refs.join() !== token.written.slice(1, -1) ? 'Each layer: x y blur spread colour. Commas separate layers.'
-      : !css && token.type === 'gradient' ? 'Each stop: colour position (0 to 1). Commas separate stops.' : null
+      : !css && token.type === 'gradient' ? 'Each stop: colour position (0 to 1). Commas separate stops.'
+        : token.type === 'dimension' && !theme ? 'A size, a link, or a calculation: {size-8} / 2. Use + - * / and brackets.' : null
   // Defined only inside themes: the first theme's value is shown, in grey, in the empty default field.
   const themeOnly = shown.status === 'theme-only' && !theme, firstTheme = themeOnly ? Object.entries(token.themes)[0] : null
   const field = (kind, label, value, multiline) => {

@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Swatch } from './Tokens'
-import { linkChoices } from '../lib/view.mjs'
+import { fullPath, linkChoices } from '../lib/view.mjs'
 import { tiered } from '../lib/token-hints.mjs'
 
 /** The menu behind a field's link button: search on top, every token below. `anchor` is the button's rectangle. */
@@ -55,7 +55,7 @@ export default function LinkPicker({ token, tokens, byId, theme, anchor, title, 
           <li key={t.id}>
             <button type="button" className="choice" disabled={!!why} onClick={() => onPick(t.id)} data-choice={t.id}>
               <Swatch value={t.swatch} />
-              <span className="choice-name">{t.id}</span>
+              <span className="choice-name" title={fullPath(t)}>{fullPath(t)}</span>
               <span className="choice-value">{why ?? t.value}</span>
             </button>
           </li>

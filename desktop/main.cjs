@@ -14,8 +14,13 @@ let server = null, win = null, origin = '', openUrl = ''
 function fixPath() {
   const extra = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin', path.join(process.env.HOME || '', '.local/bin'), path.join(process.env.HOME || '', '.npm-global/bin')]
   let shellPath = ''
-  try { shellPath = execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "__ALCHEMY_PATH__%s" "$PATH"'], { timeout: 8000, encoding: 'utf8' }).split('__ALCHEMY_PATH__').pop().trim() } catch {}
-  process.env.PATH = [...new Set([...shellPath.split(':'), ...(process.env.PATH || '').split(':'), ...extra].filter(Boolean))].join(':')
+  try { shellPath = execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "__ALCHEMY_PATH__%s" "$PATH"'], { timeout: 8000, encoding: 'utf8', cwd: require('node:os').tmpdir() }).split('__ALCHEMY_PATH__').pop().trim() } catch {}
+  // A PATH entry that is the home folder or one of macOS's protected folders makes every command lookup touch it, and macOS then asks the user for access. Those entries are dropped.
+  const home = process.env.HOME || '', guarded = ['Desktop', 'Documents', 'Downloads', 'Music', 'Movies', 'Pictures', 'Library/CloudStorage', 'Library/Mobile Documents'].map((d) => path.join(home, d))
+  const safe = (p) => p.toLowerCase() !== home.toLowerCase() && !guarded.some((d) => p.toLowerCase() === d.toLowerCase() || p.toLowerCase().startsWith(d.toLowerCase() + '/'))
+  process.env.PATH = [...new Set([...shellPath.split(':'), ...(process.env.PATH || '').split(':'), ...extra].filter(Boolean))].filter(safe).join(':')
+  // The home folder is a git repository on some Macs. A git command run anywhere under it (the app's data folder, Claude Code's start-up check) would find it and read every folder in it, which asks for Music, Photos and the rest. Git stops looking before the home folder; a working copy with its own .git below it is unaffected.
+  if (home) process.env.GIT_CEILING_DIRECTORIES = home
 }
 
 const freePort = () => new Promise((ok, fail) => { const s = createServer(); s.once('error', fail); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) })
@@ -47,10 +52,12 @@ function lock(w) {
 async function open() {
   win = new BrowserWindow({ width: 1500, height: 950, minWidth: 900, minHeight: 600, title: 'Alchemy', backgroundColor: '#ffffff', show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false } })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => { win.maximize(); win.show() }) // fills the screen (not macOS full-screen mode: the menu bar and Dock stay)
   win.on('closed', () => { win = null })
-  await win.loadURL('data:text/html,'+encodeURIComponent('<style>body{display:grid;place-items:center;height:100vh;margin:0;background:#f7f7f5}i{width:28px;height:28px;border:3px solid #ddd;border-top-color:#555;border-radius:50%;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style><body><i role="status" aria-label="Loading"></i></body>'))
+  // The loading page is only a courtesy: if it can't load (the window was closed while another copy of the app was still shutting down), carry on instead of failing.
+  await win.loadURL('data:text/html,'+encodeURIComponent('<style>body{display:grid;place-items:center;height:100vh;margin:0;background:#f7f7f5}i{width:28px;height:28px;border:3px solid #ddd;border-top-color:#555;border-radius:50%;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}</style><body><i role="status" aria-label="Loading"></i></body>')).catch(() => {})
   const url = openUrl = await startServer()
+  if (!win) return // closed while starting
   lock(win)
   await win.loadURL(url)
 }
